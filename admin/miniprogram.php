@@ -32,7 +32,7 @@ if ($_POST) {
         $pay_enabled = $_POST['pay_enabled'] ?? 0;
         $pay_notify_url = $_POST['pay_notify_url'] ?? '';
         
-        $sql = "INSERT INTO miniprogram_config (app_name, app_id, app_secret, is_active, login_enabled, phone_bind_required, mch_id, pay_key, pay_enabled, pay_notify_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())";
+        $sql = "INSERT INTO miniprogram_config (app_name, app_id, app_secret, is_active, login_enabled, phone_bind_required, mch_id, pay_key, pay_enabled, pay_notify_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         $stmt = $pdo->prepare($sql);
         $stmt->execute([$app_name, $app_id, $app_secret, $is_active, $login_enabled, $phone_bind_required, $mch_id, $pay_key, $pay_enabled, $pay_notify_url]);
         
@@ -53,7 +53,7 @@ if ($_POST) {
         $pay_enabled = $_POST['pay_enabled'] ?? 0;
         $pay_notify_url = $_POST['pay_notify_url'] ?? '';
         
-        $sql = "UPDATE miniprogram_config SET app_name = ?, app_id = ?, app_secret = ?, is_active = ?, login_enabled = ?, phone_bind_required = ?, mch_id = ?, pay_key = ?, pay_enabled = ?, pay_notify_url = ?, updated_at = NOW() WHERE id = ?";
+        $sql = "UPDATE miniprogram_config SET app_name = ?, app_id = ?, app_secret = ?, is_active = ?, login_enabled = ?, phone_bind_required = ?, mch_id = ?, pay_key = ?, pay_enabled = ?, pay_notify_url = ? WHERE id = ?";
         $stmt = $pdo->prepare($sql);
         $stmt->execute([$app_name, $app_id, $app_secret, $is_active, $login_enabled, $phone_bind_required, $mch_id, $pay_key, $pay_enabled, $pay_notify_url, $id]);
         
@@ -74,7 +74,7 @@ if ($_POST) {
 }
 
 // 获取小程序配置列表
-$sql = "SELECT * FROM miniprogram_config ORDER BY created_at DESC";
+$sql = "SELECT * FROM miniprogram_config ORDER BY id DESC";
 $stmt = $pdo->query($sql);
 $miniprograms = $stmt->fetchAll(PDO::FETCH_ASSOC);
 ?>
@@ -376,7 +376,7 @@ $miniprograms = $stmt->fetchAll(PDO::FETCH_ASSOC);
                                     <th>状态</th>
                                     <th>登录</th>
                                     <th>支付</th>
-                                    <th>创建时间</th>
+                                    <th>编号</th>
                                     <th>操作</th>
                                 </tr>
                             </thead>
@@ -406,7 +406,7 @@ $miniprograms = $stmt->fetchAll(PDO::FETCH_ASSOC);
                                             <?php echo $miniprogram['pay_enabled'] ? '开启' : '关闭'; ?>
                                         </span>
                                     </td>
-                                    <td><?php echo date('Y-m-d H:i', strtotime($miniprogram['created_at'])); ?></td>
+                                    <td>ID: <?php echo $miniprogram['id']; ?></td>
                                     <td>
                                         <button type="button" class="btn btn-warning btn-sm me-2" onclick="editMiniprogram(<?php echo htmlspecialchars(json_encode($miniprogram)); ?>)">
                                             <i class="bi bi-pencil"></i>
@@ -654,6 +654,7 @@ $miniprograms = $stmt->fetchAll(PDO::FETCH_ASSOC);
             document.getElementById('edit_pay_key').value = miniprogram.pay_key;
             document.getElementById('edit_pay_enabled').value = miniprogram.pay_enabled;
             document.getElementById('edit_pay_notify_url').value = miniprogram.pay_notify_url;
+            
             
             new bootstrap.Modal(document.getElementById('editMiniprogramModal')).show();
         }

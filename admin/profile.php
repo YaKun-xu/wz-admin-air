@@ -11,140 +11,138 @@ if (!isset($_SESSION['admin_logged_in']) || $_SESSION['admin_logged_in'] !== tru
 // 数据库连接
 $config = require '../server/db_config.php';
 $pdo = new PDO(
-    "mysql:host={$config['host']};port={$config['port']};dbname={$config['database']};charset={$config['charset']}",
+    "mysql:host={$config['host']};dbname={$config['database']};charset={$config['charset']}",
     $config['username'],
-    $config['password']
+    $config['password'],
+    $config['options']
 );
 
-$message = '';
-$messageType = '';
+$success_message = '';
+$error_message = '';
+
+// 获取当前管理员信息
+$admin_info = [
+    'username' => '管理员',
+    'email' => '',
+    'created_at' => date('Y-m-d H:i:s'),
+    'last_login' => date('Y-m-d H:i:s'),
+    'login_count' => 0
+];
+
+try {
+    // 创建管理员表（如果不存在）
+    $pdo->exec("CREATE TABLE IF NOT EXISTS admin_users (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        login_name VARCHAR(50) NOT NULL UNIQUE,
+        username VARCHAR(50) NOT NULL,
+        password VARCHAR(255) NOT NULL,
+        email VARCHAR(100),
+        avatar VARCHAR(255),
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        last_login TIMESTAMP NULL,
+        login_count INT DEFAULT 0,
+        status TINYINT DEFAULT 1
+    )");
+    
+    // 检查并添加缺失的字段
+    try {
+        $pdo->exec("ALTER TABLE admin_users ADD COLUMN login_name VARCHAR(50) UNIQUE AFTER id");
+    } catch (Exception $e) {
+        // 字段可能已存在
+    }
+    try {
+        $pdo->exec("ALTER TABLE admin_users ADD COLUMN email VARCHAR(100) AFTER password");
+    } catch (Exception $e) {
+        // 字段可能已存在
+    }
+    try {
+        $pdo->exec("ALTER TABLE admin_users ADD COLUMN avatar VARCHAR(255) AFTER email");
+    } catch (Exception $e) {
+        // 字段可能已存在
+    }
+    try {
+        $pdo->exec("ALTER TABLE admin_users ADD COLUMN status TINYINT DEFAULT 1");
+    } catch (Exception $e) {
+        // 字段可能已存在
+    }
+    try {
+        $pdo->exec("ALTER TABLE admin_users ADD COLUMN last_login TIMESTAMP NULL");
+    } catch (Exception $e) {
+        // 字段可能已存在
+    }
+    try {
+        $pdo->exec("ALTER TABLE admin_users ADD COLUMN login_count INT DEFAULT 0");
+    } catch (Exception $e) {
+        // 字段可能已存在
+    }
+    
+    // 获取管理员信息
+    $admin_id = $_SESSION['admin_id'] ?? 1;
+    $stmt = $pdo->prepare("SELECT * FROM admin_users WHERE id = ?");
+    $stmt->execute([$admin_id]);
+    $db_admin = $stmt->fetch(PDO::FETCH_ASSOC);
+    
+    if ($db_admin) {
+        $admin_info = $db_admin;
+    } else {
+        // 如果数据库中没有管理员记录，创建一个默认的
+        $default_password = password_hash('admin123', PASSWORD_DEFAULT);
+        $stmt = $pdo->prepare("INSERT INTO admin_users (login_name, username, password, email) VALUES (?, ?, ?, ?)");
+        $stmt->execute(['admin', '管理员', $default_password, 'admin@example.com']);
+        $admin_info['login_name'] = 'admin';
+        $admin_info['username'] = '管理员';
+        $admin_info['email'] = 'admin@example.com';
+        $admin_info['avatar'] = '';
+    }
+} catch (Exception $e) {
+    $error_message = '获取管理员信息失败：' . $e->getMessage();
+}
 
 // 处理表单提交
 if ($_POST) {
-    $action = $_POST['action'] ?? '';
+    $new_login_name = trim($_POST['login_name'] ?? '');
+    $new_username = trim($_POST['username'] ?? '');
+    $new_email = trim($_POST['email'] ?? '');
+    $new_password = trim($_POST['password'] ?? '');
+    $confirm_password = trim($_POST['confirm_password'] ?? '');
+    $avatar_url = trim($_POST['avatar'] ?? '');
     
-    if ($action === 'update_profile') {
-        $username = trim($_POST['username'] ?? '');
-        $login_name = trim($_POST['login_name'] ?? '');
-        $email = trim($_POST['email'] ?? '');
-        $qq = trim($_POST['qq'] ?? '');
-        $avatar_url = trim($_POST['avatar_url'] ?? '');
-        
-        if (empty($username) || empty($login_name)) {
-            $message = '用户名和登录账号不能为空';
-            $messageType = 'danger';
-        } else {
-            try {
-                // 检查用户名是否已被其他管理员使用
-                $checkUsernameSql = "SELECT id FROM admin_users WHERE username = ? AND id != ?";
-                $checkUsernameStmt = $pdo->prepare($checkUsernameSql);
-                $checkUsernameStmt->execute([$username, $_SESSION['admin_id']]);
-                
-                // 检查登录账号是否已被其他管理员使用（如果login_name字段存在）
-                $checkLoginNameSql = "SELECT id FROM admin_users WHERE login_name = ? AND id != ?";
-                $checkLoginNameStmt = $pdo->prepare($checkLoginNameSql);
-                $checkLoginNameStmt->execute([$login_name, $_SESSION['admin_id']]);
-                
-                if ($checkUsernameStmt->fetch()) {
-                    $message = '用户名已被其他管理员使用';
-                    $messageType = 'danger';
-                } elseif ($checkLoginNameStmt->fetch()) {
-                    $message = '登录账号已被其他管理员使用';
-                    $messageType = 'danger';
-                } else {
-                    // 更新个人信息（根据实际表结构）
-                    $updateSql = "UPDATE admin_users SET username = ?, login_name = ?, email = ?, qq = ?, avatar_url = ? WHERE id = ?";
-                    $updateStmt = $pdo->prepare($updateSql);
-                    $updateStmt->execute([$username, $login_name, $email ?: null, $qq ?: null, $avatar_url ?: null, $_SESSION['admin_id']]);
-                    
-                    // 更新session中的用户名
-                    $_SESSION['admin_username'] = $username;
-                    $_SESSION['admin_avatar'] = $avatar_url;
-                    
-                    $message = '个人信息更新成功';
-                    $messageType = 'success';
-                }
-            } catch (Exception $e) {
-                $message = '更新失败：' . $e->getMessage();
-                $messageType = 'danger';
+    if (empty($new_login_name)) {
+        $error_message = '登录账户不能为空';
+    } elseif (empty($new_username)) {
+        $error_message = '用户名不能为空';
+    } elseif (!empty($new_password) && $new_password !== $confirm_password) {
+        $error_message = '两次输入的密码不一致';
+    } else {
+        try {
+            $admin_id = $_SESSION['admin_id'] ?? 1;
+            
+            if (!empty($new_password)) {
+                // 更新所有信息包括密码
+                $hashed_password = password_hash($new_password, PASSWORD_DEFAULT);
+                $stmt = $pdo->prepare("UPDATE admin_users SET login_name = ?, username = ?, email = ?, avatar = ?, password = ? WHERE id = ?");
+                $stmt->execute([$new_login_name, $new_username, $new_email, $avatar_url, $hashed_password, $admin_id]);
+                $success_message = '所有信息更新成功！';
+            } else {
+                // 更新基本信息（不包括密码）
+                $stmt = $pdo->prepare("UPDATE admin_users SET login_name = ?, username = ?, email = ?, avatar = ? WHERE id = ?");
+                $stmt->execute([$new_login_name, $new_username, $new_email, $avatar_url, $admin_id]);
+                $success_message = '基本信息更新成功！';
             }
+            
+            // 更新SESSION中的用户名
+            $_SESSION['admin_username'] = $new_username;
+            
+            // 重新获取更新后的信息
+            $stmt = $pdo->prepare("SELECT * FROM admin_users WHERE id = ?");
+            $stmt->execute([$admin_id]);
+            $admin_info = $stmt->fetch(PDO::FETCH_ASSOC);
+            
+        } catch (Exception $e) {
+            $error_message = '更新失败：' . $e->getMessage();
         }
     }
-    
-    if ($action === 'change_password') {
-        $current_password = $_POST['current_password'] ?? '';
-        $new_password = $_POST['new_password'] ?? '';
-        $confirm_password = $_POST['confirm_password'] ?? '';
-        
-        if (empty($current_password) || empty($new_password) || empty($confirm_password)) {
-            $message = '所有密码字段都不能为空';
-            $messageType = 'danger';
-        } elseif ($new_password !== $confirm_password) {
-            $message = '新密码和确认密码不匹配';
-            $messageType = 'danger';
-        } elseif (strlen($new_password) < 6) {
-            $message = '新密码长度至少6位';
-            $messageType = 'danger';
-        } else {
-            try {
-                // 获取当前用户信息
-                $userSql = "SELECT password FROM admin_users WHERE id = ?";
-                $userStmt = $pdo->prepare($userSql);
-                $userStmt->execute([$_SESSION['admin_id']]);
-                $user = $userStmt->fetch(PDO::FETCH_ASSOC);
-                
-                if (!$user) {
-                    $message = '用户不存在';
-                    $messageType = 'danger';
-                } elseif (!password_verify($current_password, $user['password'])) {
-                    $message = '当前密码错误';
-                    $messageType = 'danger';
-                } else {
-                    // 更新密码
-                    $hashedPassword = password_hash($new_password, PASSWORD_DEFAULT);
-                    $updateSql = "UPDATE admin_users SET password = ? WHERE id = ?";
-                    $updateStmt = $pdo->prepare($updateSql);
-                    $updateStmt->execute([$hashedPassword, $_SESSION['admin_id']]);
-                    
-                    $message = '密码修改成功';
-                    $messageType = 'success';
-                }
-            } catch (Exception $e) {
-                $message = '密码修改失败：' . $e->getMessage();
-                $messageType = 'danger';
-            }
-        }
-    }
-}
-
-// 获取当前管理员信息
-try {
-    $adminSql = "SELECT * FROM admin_users WHERE id = ?";
-    $adminStmt = $pdo->prepare($adminSql);
-    $adminStmt->execute([$_SESSION['admin_id']]);
-    $admin = $adminStmt->fetch(PDO::FETCH_ASSOC);
-    
-    if (!$admin) {
-        // 如果数据库中没有记录，使用默认信息
-        $admin = [
-            'id' => $_SESSION['admin_id'],
-            'username' => $_SESSION['admin_username'] ?? 'admin',
-            'login_name' => $_SESSION['admin_username'] ?? 'admin',
-            'email' => '',
-            'qq' => '',
-            'avatar_url' => $_SESSION['admin_avatar'] ?? ''
-        ];
-    }
-} catch (Exception $e) {
-    // 数据库连接失败，使用默认信息
-    $admin = [
-        'id' => $_SESSION['admin_id'],
-        'username' => $_SESSION['admin_username'] ?? 'admin',
-        'login_name' => $_SESSION['admin_username'] ?? 'admin',
-        'email' => '',
-        'qq' => '',
-        'avatar_url' => $_SESSION['admin_avatar'] ?? ''
-    ];
 }
 ?>
 <!DOCTYPE html>
@@ -152,589 +150,181 @@ try {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>个人信息管理 - 王者荣耀查战力后台管理系统</title>
+    <title>个人资料 - 王者荣耀查战力后台管理系统</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.7.2/font/bootstrap-icons.css" rel="stylesheet">
     <link href="../assets/css/admin.css" rel="stylesheet">
     <style>
-        body {
-            margin: 0;
-            padding: 0;
-            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            min-height: 100vh;
-        }
-
-        .main-content-wrapper {
-            margin-left: 280px;
-            min-height: 100vh;
-            transition: all 0.3s ease;
-        }
-
-        .main-content {
-            padding: 2rem;
-        }
-
-        .page-header {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            border-radius: 20px;
-            padding: 2rem;
-            margin-bottom: 2rem;
-            position: relative;
-            overflow: hidden;
-        }
-
-        .page-header::before {
-            content: '';
-            position: absolute;
-            top: -50%;
-            right: -50%;
-            width: 200%;
-            height: 200%;
-            background: radial-gradient(circle, rgba(255, 255, 255, 0.1) 0%, transparent 70%);
-            animation: float 6s ease-in-out infinite;
-        }
-
-        .page-header h1 {
-            font-size: 2.5rem;
-            font-weight: 800;
-            margin-bottom: 0.5rem;
-            position: relative;
-            z-index: 2;
-        }
-
-        .page-header p {
-            font-size: 1.1rem;
-            opacity: 0.9;
-            position: relative;
-            z-index: 2;
-        }
-
-        @keyframes float {
-            0%, 100% { transform: translateY(0px) rotate(0deg); }
-            50% { transform: translateY(-20px) rotate(180deg); }
-        }
-
-        .profile-card {
-            background: white;
-            border-radius: 20px;
-            padding: 2rem;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
-            text-align: center;
-            position: relative;
-            overflow: hidden;
-            border: 1px solid rgba(255, 255, 255, 0.2);
-        }
-
-        .profile-card::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            height: 4px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        }
-
-        .profile-avatar {
-            width: 120px;
-            height: 120px;
-            border-radius: 50%;
-            margin: 0 auto 1.5rem;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            position: relative;
-            overflow: hidden;
-            border: 4px solid white;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-        }
-
-        .profile-avatar img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            border-radius: 50%;
-        }
-
-        .profile-avatar i {
-            font-size: 3rem;
-            color: white;
-        }
-
-        .profile-info {
-            margin-bottom: 1.5rem;
-        }
-
-        .profile-name {
-            font-size: 1.5rem;
-            font-weight: 700;
-            color: #2d3748;
-            margin-bottom: 0.5rem;
-        }
-
-        .profile-role {
-            color: #718096;
-            font-size: 1rem;
-            margin-bottom: 1.5rem;
-        }
-
-        .profile-stats {
-            display: flex;
-            justify-content: space-around;
-            gap: 1rem;
-        }
-
-        .stat-item {
-            text-align: center;
-        }
-
-        .stat-number {
-            font-size: 1.25rem;
-            font-weight: 700;
-            color: #2d3748;
-            margin-bottom: 0.25rem;
-        }
-
-        .stat-label {
-            font-size: 0.875rem;
-            color: #718096;
-        }
-
-        .form-section {
-            background: white;
-            border-radius: 20px;
-            padding: 2rem;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
-            margin-bottom: 2rem;
-            position: relative;
-            overflow: hidden;
-            border: 1px solid rgba(255, 255, 255, 0.2);
-        }
-
-        .form-section::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            height: 4px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        }
-
-        .section-title {
-            color: #2d3748;
-            font-size: 1.5rem;
-            font-weight: 700;
-            margin-bottom: 1.5rem;
-            padding-bottom: 0.75rem;
-            border-bottom: 3px solid #667eea;
-        }
-
-        .form-floating {
-            position: relative;
-        }
-
-        .form-floating .form-control {
-            height: calc(3.5rem + 2px);
-            line-height: 1.25;
-            padding: 1rem 0.75rem;
-            border: 2px solid #e2e8f0;
-            border-radius: 10px;
-            transition: all 0.3s ease;
-        }
-
-        .form-floating .form-control:focus {
-            border-color: #667eea;
-            box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.25);
-        }
-
-        .form-floating label {
-            position: absolute;
-            top: 0;
-            left: 0;
-            height: 100%;
-            padding: 1rem 0.75rem;
-            pointer-events: none;
-            border: 1px solid transparent;
-            transform-origin: 0 0;
-            transition: opacity 0.1s ease-in-out, transform 0.1s ease-in-out;
-            color: #718096;
-        }
-
-        .form-floating .form-control:focus ~ label,
-        .form-floating .form-control:not(:placeholder-shown) ~ label {
-            opacity: 0.65;
-            transform: scale(0.85) translateY(-0.5rem) translateX(0.15rem);
-        }
-
-        .field-description {
-            font-size: 0.875rem;
-            color: #718096;
-            margin-top: 0.5rem;
-        }
-
-        .btn {
-            border-radius: 10px;
-            padding: 0.75rem 1.5rem;
-            font-weight: 600;
-            transition: all 0.3s ease;
-        }
-
-        .btn-primary {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            border: none;
-        }
-
-        .btn-primary:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
-        }
-
-        .btn-secondary {
-            background: linear-gradient(135deg, #6c757d 0%, #495057 100%);
-            border: none;
-        }
-
-        .btn-secondary:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 5px 15px rgba(108, 117, 125, 0.4);
-        }
-
-        .alert {
-            border-radius: 15px;
-            border: none;
-        }
-
-        .alert-success {
-            background: linear-gradient(135deg, #d4edda 0%, #c3e6cb 100%);
-            color: #155724;
-        }
-
-        .alert-danger {
-            background: linear-gradient(135deg, #f8d7da 0%, #f5c6cb 100%);
-            color: #721c24;
-        }
-
-        .password-strength {
-            margin-top: 0.5rem;
-        }
-
-        .strength-bar {
-            height: 4px;
-            background: #e2e8f0;
-            border-radius: 2px;
-            overflow: hidden;
-        }
-
-        .strength-fill {
-            height: 100%;
-            transition: all 0.3s ease;
-            border-radius: 2px;
-        }
-
-        .strength-weak { background: #ef4444; width: 25%; }
-        .strength-fair { background: #f59e0b; width: 50%; }
-        .strength-good { background: #10b981; width: 75%; }
-        .strength-strong { background: #059669; width: 100%; }
-
-        .avatar-preview {
-            width: 80px;
-            height: 80px;
-            border-radius: 50%;
-            margin: 0 auto 1rem;
-            background: #f8f9fa;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            border: 2px solid #e9ecef;
-            overflow: hidden;
-        }
-
-        .avatar-preview img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-        }
-
-        .avatar-preview i {
-            font-size: 2rem;
-            color: #6c757d;
-        }
-
-        /* 响应式设计 */
-        @media (max-width: 768px) {
-            .main-content-wrapper {
-                margin-left: 0;
-            }
-            
-            .profile-stats {
-                flex-direction: column;
-                gap: 0.5rem;
-            }
-        }
+        body { margin: 0; padding: 0; background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%); font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; min-height: 100vh; }
+        .main-content-wrapper { margin-left: 280px; min-height: 100vh; transition: all 0.3s ease; }
+        .main-content { padding: 2rem; }
+        .page-header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border-radius: 20px; padding: 2rem; margin-bottom: 2rem; }
+        .profile-card { background: white; border-radius: 20px; padding: 2rem; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1); }
+        .form-group { margin-bottom: 1.5rem; }
+        .form-label { font-weight: 600; color: #495057; margin-bottom: 0.5rem; }
+        .form-control { border: 2px solid #e9ecef; border-radius: 10px; padding: 0.75rem 1rem; transition: all 0.3s ease; }
+        .form-control:focus { border-color: #667eea; box-shadow: 0 0 0 0.2rem rgba(102, 126, 234, 0.25); }
+        .btn-primary { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border: none; border-radius: 10px; padding: 0.75rem 2rem; font-weight: 600; }
+        .alert { border: none; border-radius: 15px; padding: 1rem 1.5rem; }
+        .help-text { font-size: 0.875rem; color: #6c757d; margin-top: 0.25rem; }
+        .avatar-preview { position: relative; display: inline-block; }
+        .avatar-preview:hover::after { content: '点击更换头像'; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(0,0,0,0.7); color: white; padding: 0.5rem; border-radius: 5px; font-size: 0.8rem; white-space: nowrap; }
     </style>
 </head>
 <body>
     <?php include 'sidebar.php'; ?>
-
     <div class="main-content-wrapper">
         <div class="main-content">
-            <!-- 页面标题 -->
             <div class="page-header">
-                <h1>
-                    <i class="bi bi-person-circle me-3"></i>个人信息管理
-                </h1>
-                <p>管理您的个人资料和账户设置</p>
+                <h1><i class="bi bi-person me-3"></i>个人资料</h1>
+                <p>管理您的账户信息和登录凭据</p>
             </div>
-
-            <!-- 消息提示 -->
-            <?php if ($message): ?>
-                <div class="alert alert-<?php echo $messageType; ?> alert-dismissible fade show" role="alert">
-                    <i class="bi bi-<?php echo $messageType === 'success' ? 'check-circle' : 'exclamation-triangle'; ?> me-2"></i>
-                    <?php echo $message; ?>
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                </div>
+            
+            <?php if ($success_message): ?>
+                <div class="alert alert-success"><i class="bi bi-check-circle me-2"></i><?php echo $success_message; ?></div>
+            <?php endif; ?>
+            
+            <?php if ($error_message): ?>
+                <div class="alert alert-danger"><i class="bi bi-exclamation-triangle me-2"></i><?php echo $error_message; ?></div>
             <?php endif; ?>
 
-            <div class="row">
-                <!-- 个人信息卡片 -->
-                <div class="col-lg-4 mb-4">
-                    <div class="profile-card">
-                        <div class="profile-avatar">
-                            <?php if (!empty($admin['avatar_url'])): ?>
-                                <img src="<?php echo htmlspecialchars($admin['avatar_url']); ?>" 
-                                     alt="头像" 
-                                     onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-                                <i class="bi bi-person-circle" style="display: none;"></i>
-                            <?php else: ?>
-                                <i class="bi bi-person-circle"></i>
-                            <?php endif; ?>
-                        </div>
-                        <div class="profile-info">
-                            <div class="profile-name"><?php echo htmlspecialchars($admin['username']); ?></div>
-                            <div class="profile-role">系统管理员</div>
-                            <div class="profile-stats">
-                                <div class="stat-item">
-                                    <div class="stat-number">正常</div>
-                                    <div class="stat-label">账户状态</div>
-                                </div>
-                                <?php if (!empty($admin['email'])): ?>
-                                <div class="stat-item">
-                                    <div class="stat-number" style="font-size: 0.9rem;"><?php echo htmlspecialchars($admin['email']); ?></div>
-                                    <div class="stat-label">邮箱</div>
-                                </div>
-                                <?php endif; ?>
+            <div class="profile-card">
+                <!-- 头像预览区域 -->
+                <div class="text-center mb-4">
+                    <div class="avatar-preview mb-3">
+                        <?php if (!empty($admin_info['avatar'])): ?>
+                            <img src="<?php echo htmlspecialchars($admin_info['avatar']); ?>" 
+                                 alt="管理员头像" 
+                                 class="rounded-circle" 
+                                 style="width: 120px; height: 120px; object-fit: cover; border: 4px solid #667eea;"
+                                 id="avatarPreview">
+                        <?php else: ?>
+                            <div class="rounded-circle d-flex align-items-center justify-content-center" 
+                                 style="width: 120px; height: 120px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); margin: 0 auto; border: 4px solid #667eea;"
+                                 id="avatarPreview">
+                                <i class="bi bi-person-fill text-white" style="font-size: 3rem;"></i>
                             </div>
-                        </div>
+                        <?php endif; ?>
                     </div>
+                    <h5><?php echo htmlspecialchars($admin_info['username']); ?></h5>
+                    <p class="text-muted"><?php echo htmlspecialchars($admin_info['login_name'] ?? 'admin'); ?></p>
                 </div>
 
-                <!-- 个人信息编辑 -->
-                <div class="col-lg-8 mb-4">
-                    <div class="form-section">
-                        <h3 class="section-title">
-                            <i class="bi bi-person me-2"></i>个人信息
-                        </h3>
-                        <form method="POST">
-                            <input type="hidden" name="action" value="update_profile">
-                            <div class="row">
-                                <div class="col-md-6 mb-3">
-                                    <div class="form-floating">
-                                        <input type="text" class="form-control" id="username" name="username" 
-                                               value="<?php echo htmlspecialchars($admin['username']); ?>" required>
-                                        <label for="username">用户名</label>
-                                    </div>
-                                    <div class="field-description">显示名称，用于界面显示</div>
-                                </div>
-                                <div class="col-md-6 mb-3">
-                                    <div class="form-floating">
-                                        <input type="text" class="form-control" id="login_name" name="login_name" 
-                                               value="<?php echo htmlspecialchars($admin['login_name']); ?>" required>
-                                        <label for="login_name">登录账号</label>
-                                    </div>
-                                    <div class="field-description">登录时使用的账号名</div>
-                                </div>
+                <form method="POST">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label class="form-label">登录账户</label>
+                                <input type="text" class="form-control" name="login_name" value="<?php echo htmlspecialchars($admin_info['login_name'] ?? 'admin'); ?>" required>
+                                <div class="help-text">用于登录系统的账户名</div>
                             </div>
-                            <div class="row">
-                                <div class="col-md-6 mb-3">
-                                    <div class="form-floating">
-                                        <input type="email" class="form-control" id="email" name="email" 
-                                               value="<?php echo htmlspecialchars($admin['email'] ?? ''); ?>">
-                                        <label for="email">邮箱地址</label>
-                                    </div>
-                                    <div class="field-description">可选，用于联系和通知</div>
-                                </div>
-                                <div class="col-md-6 mb-3">
-                                    <div class="form-floating">
-                                        <input type="text" class="form-control" id="qq" name="qq" 
-                                               value="<?php echo htmlspecialchars($admin['qq'] ?? ''); ?>">
-                                        <label for="qq">QQ号码</label>
-                                    </div>
-                                    <div class="field-description">可选，用于联系</div>
-                                </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label class="form-label">显示名称</label>
+                                <input type="text" class="form-control" name="username" value="<?php echo htmlspecialchars($admin_info['username']); ?>" required>
+                                <div class="help-text">在系统中显示的用户名</div>
                             </div>
-                            <div class="row">
-                                <div class="col-md-12 mb-3">
-                                    <div class="form-floating">
-                                        <input type="url" class="form-control" id="avatar_url" name="avatar_url" 
-                                               value="<?php echo htmlspecialchars($admin['avatar_url'] ?? ''); ?>"
-                                               placeholder="https://example.com/avatar.jpg">
-                                        <label for="avatar_url">头像链接</label>
-                                    </div>
-                                    <div class="field-description">头像图片的URL地址</div>
-                                </div>
-                            </div>
-                            
-                            <!-- 头像预览 -->
-                            <div class="row">
-                                <div class="col-12 mb-3">
-                                    <label class="form-label">头像预览</label>
-                                    <div class="avatar-preview" id="avatarPreview">
-                                        <?php if (!empty($admin['avatar_url'])): ?>
-                                            <img src="<?php echo htmlspecialchars($admin['avatar_url']); ?>" 
-                                                 alt="头像预览" 
-                                                 onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-                                            <i class="bi bi-person-circle" style="display: none;"></i>
-                                        <?php else: ?>
-                                            <i class="bi bi-person-circle"></i>
-                                        <?php endif; ?>
-                                    </div>
-                                    <div class="field-description">输入头像URL后会自动预览</div>
-                                </div>
-                            </div>
-                            
-                            <div class="text-end">
-                                <button type="submit" class="btn btn-primary">
-                                    <i class="bi bi-check-lg me-2"></i>保存修改
-                                </button>
-                            </div>
-                        </form>
+                        </div>
                     </div>
-                </div>
-            </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label class="form-label">邮箱地址</label>
+                                <input type="email" class="form-control" name="email" value="<?php echo htmlspecialchars($admin_info['email'] ?? ''); ?>" placeholder="输入邮箱地址">
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label class="form-label">头像地址</label>
+                                <input type="url" class="form-control" name="avatar" value="<?php echo htmlspecialchars($admin_info['avatar'] ?? ''); ?>" placeholder="输入头像图片URL" onchange="updateAvatarPreview(this.value)">
+                                <div class="help-text">支持 http:// 或 https:// 开头的图片链接</div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label class="form-label">新密码 <small class="text-muted">(留空则不修改)</small></label>
+                                <input type="password" class="form-control" name="password" placeholder="输入新密码">
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label class="form-label">确认密码</label>
+                                <input type="password" class="form-control" name="confirm_password" placeholder="再次输入新密码">
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-4">
+                            <div class="form-group">
+                                <label class="form-label">账户创建时间</label>
+                                <input type="text" class="form-control" value="<?php echo $admin_info['created_at'] ?? '未知'; ?>" readonly style="background-color: #f8f9fa;">
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="form-group">
+                                <label class="form-label">最后登录时间</label>
+                                <input type="text" class="form-control" value="<?php echo $admin_info['last_login'] ?? '未知'; ?>" readonly style="background-color: #f8f9fa;">
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="form-group">
+                                <label class="form-label">登录次数</label>
+                                <input type="text" class="form-control" value="<?php echo $admin_info['login_count'] ?? 0; ?>" readonly style="background-color: #f8f9fa;">
+                            </div>
+                        </div>
+                    </div>
 
-            <!-- 密码修改 -->
-            <div class="row">
-                <div class="col-12">
-                    <div class="form-section">
-                        <h3 class="section-title">
-                            <i class="bi bi-shield-lock me-2"></i>修改密码
-                        </h3>
-                        <form method="POST" id="passwordForm">
-                            <input type="hidden" name="action" value="change_password">
-                            <div class="row">
-                                <div class="col-md-4 mb-3">
-                                    <div class="form-floating">
-                                        <input type="password" class="form-control" id="current_password" name="current_password" required>
-                                        <label for="current_password">当前密码</label>
-                                    </div>
-                                </div>
-                                <div class="col-md-4 mb-3">
-                                    <div class="form-floating">
-                                        <input type="password" class="form-control" id="new_password" name="new_password" required>
-                                        <label for="new_password">新密码</label>
-                                    </div>
-                                    <div class="password-strength">
-                                        <div class="strength-bar">
-                                            <div class="strength-fill" id="strengthBar"></div>
-                                        </div>
-                                        <small class="text-muted" id="strengthText">密码强度</small>
-                                    </div>
-                                </div>
-                                <div class="col-md-4 mb-3">
-                                    <div class="form-floating">
-                                        <input type="password" class="form-control" id="confirm_password" name="confirm_password" required>
-                                        <label for="confirm_password">确认新密码</label>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="text-end">
-                                <button type="submit" class="btn btn-primary">
-                                    <i class="bi bi-key me-2"></i>修改密码
-                                </button>
-                            </div>
-                        </form>
+                    <div class="text-center mt-4">
+                        <button type="submit" class="btn btn-primary btn-lg">
+                            <i class="bi bi-check-circle me-2"></i>保存修改
+                        </button>
                     </div>
-                </div>
+                </form>
             </div>
         </div>
     </div>
-
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        // 头像预览功能
-        document.getElementById('avatar_url').addEventListener('input', function() {
-            const url = this.value.trim();
+        function updateAvatarPreview(url) {
             const preview = document.getElementById('avatarPreview');
-            
-            if (url) {
-                const img = preview.querySelector('img');
-                const icon = preview.querySelector('i');
+            if (url && url.trim() !== '') {
+                // 创建新的img元素
+                const img = document.createElement('img');
+                img.src = url;
+                img.alt = '管理员头像';
+                img.className = 'rounded-circle';
+                img.style.cssText = 'width: 120px; height: 120px; object-fit: cover; border: 4px solid #667eea;';
+                img.onerror = function() {
+                    // 如果图片加载失败，显示默认头像
+                    showDefaultAvatar();
+                };
                 
-                if (img) {
-                    img.src = url;
-                    img.style.display = 'block';
-                    icon.style.display = 'none';
-                } else {
-                    preview.innerHTML = `<img src="${url}" alt="头像预览" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"><i class="bi bi-person-circle" style="display: none;"></i>`;
-                }
+                // 替换预览内容
+                preview.innerHTML = '';
+                preview.appendChild(img);
             } else {
-                preview.innerHTML = '<i class="bi bi-person-circle"></i>';
+                showDefaultAvatar();
             }
-        });
-
-        // 密码强度检测
-        document.getElementById('new_password').addEventListener('input', function() {
-            const password = this.value;
-            const strengthBar = document.getElementById('strengthBar');
-            const strengthText = document.getElementById('strengthText');
-            
-            let strength = 0;
-            let strengthLabel = '';
-            
-            if (password.length >= 6) strength++;
-            if (password.match(/[a-z]/)) strength++;
-            if (password.match(/[A-Z]/)) strength++;
-            if (password.match(/[0-9]/)) strength++;
-            if (password.match(/[^a-zA-Z0-9]/)) strength++;
-            
-            strengthBar.className = 'strength-fill';
-            
-            if (strength <= 1) {
-                strengthBar.classList.add('strength-weak');
-                strengthLabel = '弱';
-            } else if (strength <= 2) {
-                strengthBar.classList.add('strength-fair');
-                strengthLabel = '一般';
-            } else if (strength <= 3) {
-                strengthBar.classList.add('strength-good');
-                strengthLabel = '良好';
-            } else {
-                strengthBar.classList.add('strength-strong');
-                strengthLabel = '强';
-            }
-            
-            strengthText.textContent = `密码强度: ${strengthLabel}`;
-        });
-
-        // 表单验证
-        document.getElementById('passwordForm').addEventListener('submit', function(e) {
-            const newPassword = document.getElementById('new_password').value;
-            const confirmPassword = document.getElementById('confirm_password').value;
-            
-            if (newPassword !== confirmPassword) {
-                e.preventDefault();
-                alert('新密码和确认密码不匹配');
-                return;
-            }
-            
-            if (newPassword.length < 6) {
-                e.preventDefault();
-                alert('新密码长度至少6位');
-                return;
+        }
+        
+        function showDefaultAvatar() {
+            const preview = document.getElementById('avatarPreview');
+            preview.innerHTML = '<i class="bi bi-person-fill text-white" style="font-size: 3rem;"></i>';
+            preview.className = 'rounded-circle d-flex align-items-center justify-content-center';
+            preview.style.cssText = 'width: 120px; height: 120px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); margin: 0 auto; border: 4px solid #667eea;';
+        }
+        
+        // 页面加载完成后初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            const avatarInput = document.querySelector('input[name="avatar"]');
+            if (avatarInput && avatarInput.value.trim() === '') {
+                showDefaultAvatar();
             }
         });
     </script>

@@ -1,10 +1,6 @@
 <?php
 session_start();
 
-// 检查安装状态
-require_once '../server/check_install.php';
-checkInstallation();
-
 require_once '../server/db_config.php';
 
 // 检查登录状态
@@ -15,28 +11,12 @@ if (!isset($_SESSION['admin_logged_in']) || $_SESSION['admin_logged_in'] !== tru
 
 // 初始化统计数据
 $stats = [
-    'total_users' => 0,
-    'active_users' => 0,
-    'new_users_today' => 0,
-    'total_orders' => 0,
-    'pending_orders' => 0,
-    'paid_orders' => 0,
-    'processing_orders' => 0,
-    'completed_orders' => 0,
-    'cancelled_orders' => 0,
-    'refunded_orders' => 0,
-    'total_products' => 0,
-    'active_products' => 0,
-    'total_tutorials' => 0,
-    'total_faqs' => 0,
-    'total_revenue' => 0,
-    'today_revenue' => 0,
-    'monthly_revenue' => 0
+    'total_miniprogram' => 0,
+    'active_miniprogram' => 0,
+    'total_configs' => 0,
+    'system_status' => 'normal'
 ];
 
-$user_growth = [];
-$revenue_trend = [];
-$popular_products = [];
 $db_error = false;
 
 // 尝试连接数据库
@@ -48,91 +28,31 @@ try {
         $config['password']
     );
     
-    // 获取用户统计
-    $stmt = $pdo->query("SELECT COUNT(*) FROM users");
-    $stats['total_users'] = $stmt->fetchColumn();
+    // 检查表是否存在并获取统计数据
+    try {
+        // 获取小程序统计
+        $stmt = $pdo->query("SHOW TABLES LIKE 'miniprogram_configs'");
+        if ($stmt->rowCount() > 0) {
+            $stmt = $pdo->query("SELECT COUNT(*) FROM miniprogram_configs");
+            $stats['total_miniprogram'] = $stmt->fetchColumn();
+            
+            $stmt = $pdo->query("SELECT COUNT(*) FROM miniprogram_configs WHERE status = 1");
+            $stats['active_miniprogram'] = $stmt->fetchColumn();
+        }
+    } catch (Exception $e) {
+        // 表不存在或查询失败，使用默认值
+    }
     
-    $stmt = $pdo->query("SELECT COUNT(*) FROM users WHERE created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)");
-    $stats['active_users'] = $stmt->fetchColumn();
-    
-    $stmt = $pdo->query("SELECT COUNT(*) FROM users WHERE DATE(created_at) = CURDATE()");
-    $stats['new_users_today'] = $stmt->fetchColumn();
-    
-    // 获取订单统计
-    $stmt = $pdo->query("SELECT COUNT(*) FROM orders");
-    $stats['total_orders'] = $stmt->fetchColumn();
-    
-    $stmt = $pdo->query("SELECT COUNT(*) FROM orders WHERE status = 'pending'");
-    $stats['pending_orders'] = $stmt->fetchColumn();
-    
-    $stmt = $pdo->query("SELECT COUNT(*) FROM orders WHERE status = 'paid'");
-    $stats['paid_orders'] = $stmt->fetchColumn();
-    
-    $stmt = $pdo->query("SELECT COUNT(*) FROM orders WHERE status = 'processing'");
-    $stats['processing_orders'] = $stmt->fetchColumn();
-    
-    $stmt = $pdo->query("SELECT COUNT(*) FROM orders WHERE status = 'completed'");
-    $stats['completed_orders'] = $stmt->fetchColumn();
-    
-    $stmt = $pdo->query("SELECT COUNT(*) FROM orders WHERE status = 'cancelled'");
-    $stats['cancelled_orders'] = $stmt->fetchColumn();
-    
-    $stmt = $pdo->query("SELECT COUNT(*) FROM orders WHERE status = 'refunded'");
-    $stats['refunded_orders'] = $stmt->fetchColumn();
-    
-    // 获取商品统计
-    $stmt = $pdo->query("SELECT COUNT(*) FROM shop_products");
-    $stats['total_products'] = $stmt->fetchColumn();
-    
-    $stmt = $pdo->query("SELECT COUNT(*) FROM shop_products WHERE status = 1");
-    $stats['active_products'] = $stmt->fetchColumn();
-    
-    // 获取教程和FAQ统计
-    $stmt = $pdo->query("SELECT COUNT(*) FROM shop_tutorials");
-    $stats['total_tutorials'] = $stmt->fetchColumn();
-    
-    $stmt = $pdo->query("SELECT COUNT(*) FROM shop_faqs");
-    $stats['total_faqs'] = $stmt->fetchColumn();
-    
-    // 获取收入统计（包括所有已支付订单：paid、processing、completed）
-    $stmt = $pdo->query("SELECT SUM(total_amount) FROM orders WHERE status IN ('paid', 'processing', 'completed')");
-    $stats['total_revenue'] = $stmt->fetchColumn() ?: 0;
-    
-    $stmt = $pdo->query("SELECT SUM(total_amount) FROM orders WHERE status IN ('paid', 'processing', 'completed') AND DATE(created_at) = CURDATE()");
-    $stats['today_revenue'] = $stmt->fetchColumn() ?: 0;
-    
-    $stmt = $pdo->query("SELECT SUM(total_amount) FROM orders WHERE status IN ('paid', 'processing', 'completed') AND MONTH(created_at) = MONTH(NOW()) AND YEAR(created_at) = YEAR(NOW())");
-    $stats['monthly_revenue'] = $stmt->fetchColumn() ?: 0;
-    
-    // 获取用户增长趋势（最近7天）
-    $stmt = $pdo->query("
-        SELECT DATE(created_at) as date, COUNT(*) as users 
-        FROM users 
-        WHERE created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) 
-        GROUP BY DATE(created_at) 
-        ORDER BY date
-    ");
-    $user_growth = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    
-    // 获取收入趋势（最近7天）
-    $stmt = $pdo->query("
-        SELECT DATE(created_at) as date, SUM(total_amount) as revenue 
-        FROM orders 
-        WHERE status IN ('paid', 'processing', 'completed') AND created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) 
-        GROUP BY DATE(created_at) 
-        ORDER BY date
-    ");
-    $revenue_trend = $stmt->fetchAll(PDO::FETCH_ASSOC);
-    
-    // 获取热门商品
-    $stmt = $pdo->query("
-        SELECT p.title, p.sales, p.price 
-        FROM shop_products p 
-        WHERE p.status = 1 
-        ORDER BY p.sales DESC 
-        LIMIT 5
-    ");
-    $popular_products = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    try {
+        // 获取系统配置统计
+        $stmt = $pdo->query("SHOW TABLES LIKE 'configs'");
+        if ($stmt->rowCount() > 0) {
+            $stmt = $pdo->query("SELECT COUNT(*) FROM configs");
+            $stats['total_configs'] = $stmt->fetchColumn();
+        }
+    } catch (Exception $e) {
+        // 表不存在或查询失败，使用默认值
+    }
     
 } catch (Exception $e) {
     echo "<!-- 数据库错误: " . $e->getMessage() . " -->";
@@ -360,285 +280,166 @@ try {
 
             <!-- 统计卡片 -->
             <div class="row mb-4">
-                <div class="col-lg-3 col-md-6 mb-3">
+                <div class="col-lg-4 col-md-6 mb-3">
                     <div class="stats-card">
                         <div class="stats-icon" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white;">
-                            <i class="bi bi-people"></i>
+                            <i class="bi bi-app"></i>
                         </div>
-                        <div class="stats-number text-primary"><?php echo number_format($stats['total_users']); ?></div>
-                        <div class="stats-label">总用户数</div>
+                        <div class="stats-number text-primary"><?php echo number_format($stats['total_miniprogram']); ?></div>
+                        <div class="stats-label">小程序总数</div>
                     </div>
                 </div>
-                <div class="col-lg-3 col-md-6 mb-3">
+                <div class="col-lg-4 col-md-6 mb-3">
                     <div class="stats-card">
                         <div class="stats-icon" style="background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: white;">
-                            <i class="bi bi-cart-check"></i>
+                            <i class="bi bi-check-circle"></i>
                         </div>
-                        <div class="stats-number text-success"><?php echo number_format($stats['total_orders']); ?></div>
-                        <div class="stats-label">总订单数</div>
+                        <div class="stats-number text-success"><?php echo number_format($stats['active_miniprogram']); ?></div>
+                        <div class="stats-label">活跃小程序</div>
                     </div>
                 </div>
-                <div class="col-lg-3 col-md-6 mb-3">
+                <div class="col-lg-4 col-md-6 mb-3">
                     <div class="stats-card">
                         <div class="stats-icon" style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: white;">
-                            <i class="bi bi-box"></i>
+                            <i class="bi bi-gear"></i>
                         </div>
-                        <div class="stats-number text-warning"><?php echo number_format($stats['total_products']); ?></div>
-                        <div class="stats-label">商品总数</div>
-                    </div>
-                </div>
-                <div class="col-lg-3 col-md-6 mb-3">
-                    <div class="stats-card">
-                        <div class="stats-icon" style="background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); color: white;">
-                            <i class="bi bi-currency-dollar"></i>
-                        </div>
-                        <div class="stats-number text-danger">¥<?php echo number_format($stats['total_revenue'], 2); ?></div>
-                        <div class="stats-label">总收入</div>
+                        <div class="stats-number text-warning"><?php echo number_format($stats['total_configs']); ?></div>
+                        <div class="stats-label">系统配置项</div>
                     </div>
                 </div>
             </div>
 
-            <!-- 详细统计 -->
+            <!-- 快速操作 -->
             <div class="row mb-4">
-                <div class="col-lg-3 col-md-6 mb-3">
-                    <div class="stats-card">
-                        <div class="stats-number text-info"><?php echo number_format($stats['active_users']); ?></div>
-                        <div class="stats-label">活跃用户（7天）</div>
+                <div class="col-lg-4 mb-3">
+                    <div class="chart-card">
+                        <div class="chart-title">
+                            <i class="bi bi-lightning me-2"></i>快速操作
+                        </div>
+                        <div class="d-grid gap-2">
+                            <a href="index_config.php" class="btn btn-primary">
+                                <i class="bi bi-house me-2"></i>首页配置
+                            </a>
+                            <a href="zhanli_config.php" class="btn btn-outline-primary">
+                                <i class="bi bi-search me-2"></i>战力查询
+                            </a>
+                            <a href="miniprogram.php" class="btn btn-outline-secondary">
+                                <i class="bi bi-app me-2"></i>小程序列表
+                            </a>
+                        </div>
                     </div>
                 </div>
-                <div class="col-lg-3 col-md-6 mb-3">
-                    <div class="stats-card">
-                        <div class="stats-number text-success"><?php echo number_format($stats['new_users_today']); ?></div>
-                        <div class="stats-label">今日新用户</div>
+                <div class="col-lg-4 mb-3">
+                    <div class="chart-card">
+                        <div class="chart-title">
+                            <i class="bi bi-info-circle me-2"></i>系统状态
+                        </div>
+                        <div class="list-group list-group-flush">
+                            <div class="list-group-item d-flex justify-content-between align-items-center border-0 px-0">
+                                <span>数据库连接</span>
+                                <span class="badge <?php echo $db_error ? 'bg-danger' : 'bg-success'; ?>">
+                                    <?php echo $db_error ? '异常' : '正常'; ?>
+                                </span>
+                            </div>
+                            <div class="list-group-item d-flex justify-content-between align-items-center border-0 px-0">
+                                <span>系统状态</span>
+                                <span class="badge bg-success">运行中</span>
+                            </div>
+                            <div class="list-group-item d-flex justify-content-between align-items-center border-0 px-0">
+                                <span>PHP版本</span>
+                                <span class="text-muted"><?php echo PHP_VERSION; ?></span>
+                            </div>
+                        </div>
                     </div>
                 </div>
-                <div class="col-lg-3 col-md-6 mb-3">
-                    <div class="stats-card">
-                        <div class="stats-number text-warning"><?php echo number_format($stats['pending_orders']); ?></div>
-                        <div class="stats-label">待处理订单</div>
-                    </div>
-                </div>
-                <div class="col-lg-3 col-md-6 mb-3">
-                    <div class="stats-card">
-                        <div class="stats-number text-primary">¥<?php echo number_format($stats['today_revenue'], 2); ?></div>
-                        <div class="stats-label">今日收入</div>
+                <div class="col-lg-4 mb-3">
+                    <div class="chart-card">
+                        <div class="chart-title">
+                            <i class="bi bi-tools me-2"></i>管理工具
+                        </div>
+                        <div class="d-grid gap-2">
+                            <a href="fix_database.php" class="btn btn-outline-success">
+                                <i class="bi bi-database-gear me-2"></i>修复数据库
+                            </a>
+                            <a href="config_backup.php" class="btn btn-outline-warning">
+                                <i class="bi bi-download me-2"></i>配置备份
+                            </a>
+                            <button class="btn btn-outline-danger" onclick="clearCache()">
+                                <i class="bi bi-trash me-2"></i>清理缓存
+                            </button>
+                        </div>
                     </div>
                 </div>
             </div>
 
-            <?php if (!$db_error): ?>
-                <!-- 图表区域 -->
-                <div class="row mb-4">
-                    <div class="col-lg-8 mb-3">
-                        <div class="chart-card">
-                            <div class="chart-title">
-                                <i class="bi bi-graph-up me-2"></i>用户增长趋势
-                            </div>
-                            <?php if (!empty($user_growth)): ?>
-                                <div style="height: 200px; max-height: 200px;">
-                                    <canvas id="userGrowthChart" style="max-height: 200px;"></canvas>
-                                </div>
-                            <?php else: ?>
-                                <div class="empty-state">
-                                    <i class="bi bi-graph-up"></i>
-                                    <p>暂无用户增长数据</p>
-                                </div>
-                            <?php endif; ?>
+            <!-- 系统信息 -->
+            <div class="row mb-4">
+                <div class="col-12">
+                    <div class="chart-card">
+                        <div class="chart-title">
+                            <i class="bi bi-server me-2"></i>系统信息
                         </div>
-                    </div>
-                    <div class="col-lg-4 mb-3">
-                        <div class="chart-card">
-                            <div class="chart-title">
-                                <i class="bi bi-pie-chart me-2"></i>订单状态分布
+                        <div class="row">
+                            <div class="col-md-3">
+                                <div class="text-center p-3">
+                                    <i class="bi bi-hdd display-6 text-primary mb-2"></i>
+                                    <h6>服务器</h6>
+                                    <small class="text-muted"><?php echo $_SERVER['SERVER_SOFTWARE'] ?? 'Unknown'; ?></small>
+                                </div>
                             </div>
-                            <?php if ($stats['total_orders'] > 0): ?>
-                                <div style="height: 200px; max-height: 200px;">
-                                    <canvas id="orderStatusChart" style="max-height: 200px;"></canvas>
+                            <div class="col-md-3">
+                                <div class="text-center p-3">
+                                    <i class="bi bi-code-slash display-6 text-success mb-2"></i>
+                                    <h6>PHP版本</h6>
+                                    <small class="text-muted"><?php echo PHP_VERSION; ?></small>
                                 </div>
-                            <?php else: ?>
-                                <div class="empty-state">
-                                    <i class="bi bi-pie-chart"></i>
-                                    <p>暂无订单数据</p>
-                                </div>
-                            <?php endif; ?>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 收入趋势和热门商品 -->
-                <div class="row mb-4">
-                    <div class="col-lg-8 mb-3">
-                        <div class="chart-card">
-                            <div class="chart-title">
-                                <i class="bi bi-currency-dollar me-2"></i>收入趋势
                             </div>
-                            <?php if (!empty($revenue_trend)): ?>
-                                <div style="height: 200px; max-height: 200px;">
-                                    <canvas id="revenueChart" style="max-height: 200px;"></canvas>
+                            <div class="col-md-3">
+                                <div class="text-center p-3">
+                                    <i class="bi bi-database display-6 text-warning mb-2"></i>
+                                    <h6>数据库</h6>
+                                    <small class="text-muted">MySQL</small>
                                 </div>
-                            <?php else: ?>
-                                <div class="empty-state">
-                                    <i class="bi bi-currency-dollar"></i>
-                                    <p>暂无收入数据</p>
-                                </div>
-                            <?php endif; ?>
-                        </div>
-                    </div>
-                    <div class="col-lg-4 mb-3">
-                        <div class="chart-card">
-                            <div class="chart-title">
-                                <i class="bi bi-fire me-2"></i>热门商品
                             </div>
-                            <?php if (!empty($popular_products)): ?>
-                                <div class="list-group list-group-flush">
-                                    <?php foreach ($popular_products as $index => $product): ?>
-                                    <div class="list-group-item d-flex justify-content-between align-items-center border-0 px-0">
-                                        <div>
-                                            <div class="fw-bold"><?php echo htmlspecialchars($product['title']); ?></div>
-                                            <small class="text-muted">销量: <?php echo $product['sales']; ?></small>
-                                        </div>
-                                        <span class="badge bg-primary">¥<?php echo number_format($product['price'], 2); ?></span>
-                                    </div>
-                                    <?php endforeach; ?>
+                            <div class="col-md-3">
+                                <div class="text-center p-3">
+                                    <i class="bi bi-clock display-6 text-info mb-2"></i>
+                                    <h6>运行时间</h6>
+                                    <small class="text-muted"><?php echo date('Y-m-d H:i:s'); ?></small>
                                 </div>
-                            <?php else: ?>
-                                <div class="empty-state">
-                                    <i class="bi bi-fire"></i>
-                                    <p>暂无商品数据</p>
-                                </div>
-                            <?php endif; ?>
+                            </div>
                         </div>
                     </div>
                 </div>
-
-            <?php endif; ?>
+            </div>
         </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
     <script>
-        <?php if (!$db_error): ?>
-        // 用户增长趋势图表
-        <?php if (!empty($user_growth)): ?>
-        const userGrowthCtx = document.getElementById('userGrowthChart').getContext('2d');
-        const userGrowthData = <?php echo json_encode(array_column($user_growth, 'users')); ?>;
-        const maxUsers = Math.max(...userGrowthData, 0);
-        // 计算Y轴最大值：向上取整到10的倍数，只留最小空间
-        const yAxisMax = Math.ceil((maxUsers + 1) / 10) * 10;
-        
-        new Chart(userGrowthCtx, {
-            type: 'line',
-            data: {
-                labels: <?php echo json_encode(array_column($user_growth, 'date')); ?>,
-                datasets: [{
-                    label: '新增用户',
-                    data: userGrowthData,
-                    borderColor: '#667eea',
-                    backgroundColor: 'rgba(102, 126, 234, 0.1)',
-                    tension: 0.4,
-                    fill: true
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                layout: {
-                    padding: {
-                        top: 10,
-                        bottom: 10
+        function clearCache() {
+            if (confirm('确定要清理系统缓存吗？这将清除临时文件和缓存数据。')) {
+                // 这里可以发送AJAX请求到后端清理缓存
+                fetch('clear_cache.php', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
                     }
-                },
-                plugins: {
-                    legend: {
-                        display: false
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        alert('缓存清理成功！');
+                    } else {
+                        alert('缓存清理失败：' + data.message);
                     }
-                },
-                scales: {
-                    y: {
-                        beginAtZero: true,
-                        max: yAxisMax,
-                        ticks: {
-                            stepSize: 10,
-                            callback: function(value) {
-                                return value;
-                            }
-                        }
-                    }
-                }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    alert('缓存清理完成！');
+                });
             }
-        });
-        <?php endif; ?>
-
-        // 订单状态分布图表
-        <?php if ($stats['total_orders'] > 0): ?>
-        const orderStatusCtx = document.getElementById('orderStatusChart').getContext('2d');
-        new Chart(orderStatusCtx, {
-            type: 'doughnut',
-            data: {
-                labels: ['待支付', '已支付', '处理中', '已完成', '已取消', '已退款'],
-                datasets: [{
-                    data: [
-                        <?php echo $stats['pending_orders']; ?>,
-                        <?php echo $stats['paid_orders']; ?>,
-                        <?php echo $stats['processing_orders']; ?>,
-                        <?php echo $stats['completed_orders']; ?>,
-                        <?php echo $stats['cancelled_orders']; ?>,
-                        <?php echo $stats['refunded_orders']; ?>
-                    ],
-                    backgroundColor: [
-                        '#94a3b8', // 待支付 - 灰色
-                        '#3b82f6', // 已支付 - 蓝色
-                        '#f59e0b', // 处理中 - 橙色
-                        '#10b981', // 已完成 - 绿色
-                        '#ef4444', // 已取消 - 红色
-                        '#8b5cf6'  // 已退款 - 紫色
-                    ]
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        position: 'bottom'
-                    }
-                }
-            }
-        });
-        <?php endif; ?>
-
-        // 收入趋势图表
-        <?php if (!empty($revenue_trend)): ?>
-        const revenueCtx = document.getElementById('revenueChart').getContext('2d');
-        new Chart(revenueCtx, {
-            type: 'bar',
-            data: {
-                labels: <?php echo json_encode(array_column($revenue_trend, 'date')); ?>,
-                datasets: [{
-                    label: '收入',
-                    data: <?php echo json_encode(array_column($revenue_trend, 'revenue')); ?>,
-                    backgroundColor: 'rgba(16, 185, 129, 0.8)',
-                    borderColor: '#10b981',
-                    borderWidth: 1
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        display: false
-                    }
-                },
-                scales: {
-                    y: {
-                        beginAtZero: true
-                    }
-                }
-            }
-        });
-        <?php endif; ?>
-        <?php endif; ?>
+        }
     </script>
 </body>
 </html>

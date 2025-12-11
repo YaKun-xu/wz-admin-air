@@ -45,7 +45,7 @@ if ($action === 'update_config') {
         exit;
     }
     
-    $sql = "UPDATE configs SET config_value = ?, updated_at = NOW() WHERE config_key = ?";
+    $sql = "UPDATE configs SET config_value = ? WHERE config_key = ?";
     $stmt = $pdo->prepare($sql);
     $result = $stmt->execute([$config_value, $config_key]);
     

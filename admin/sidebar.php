@@ -3,7 +3,25 @@
 $current_page = basename($_SERVER['PHP_SELF']);
 
 // 获取管理员头像
-$admin_avatar = $_SESSION['admin_avatar'] ?? '';
+$admin_avatar = '';
+if (isset($_SESSION['admin_id'])) {
+    try {
+        $config = require '../server/db_config.php';
+        $pdo = new PDO(
+            "mysql:host={$config['host']};dbname={$config['database']};charset={$config['charset']}",
+            $config['username'],
+            $config['password'],
+            $config['options']
+        );
+        $stmt = $pdo->prepare("SELECT avatar FROM admin_users WHERE id = ?");
+        $stmt->execute([$_SESSION['admin_id']]);
+        $result = $stmt->fetch(PDO::FETCH_ASSOC);
+        $admin_avatar = $result['avatar'] ?? '';
+    } catch (Exception $e) {
+        // 获取头像失败，使用默认
+        $admin_avatar = '';
+    }
+}
 ?>
 <style>
 /* 侧边栏样式 */
@@ -343,100 +361,78 @@ $admin_avatar = $_SESSION['admin_avatar'] ?? '';
                 </a>
             </li>
             
-            <!-- 商品管理 -->
+            <!-- 页面配置分组 -->
             <li class="nav-item">
-                <ul class="submenu">
-                    <li>
-                        <a href="products.php" class="submenu-link <?php echo $current_page === 'products.php' ? 'active' : ''; ?>">
-                            <i class="bi bi-list-ul"></i>
-                            <span>商品列表</span>
-                        </a>
-                    </li>
-                    <li>
-                        <a href="product_images.php" class="submenu-link <?php echo $current_page === 'product_images.php' ? 'active' : ''; ?>">
-                            <i class="bi bi-images"></i>
-                            <span>商品图片</span>
-                        </a>
-                    </li>
-                    <li>
-                        <a href="categories.php" class="submenu-link <?php echo $current_page === 'categories.php' ? 'active' : ''; ?>">
-                            <i class="bi bi-folder"></i>
-                            <span>商品分类</span>
-                        </a>
-                    </li>
-                    <li>
-                        <a href="cardkeys.php" class="submenu-link <?php echo $current_page === 'cardkeys.php' ? 'active' : ''; ?>">
-                            <i class="bi bi-key"></i>
-                            <span>卡密管理</span>
-                        </a>
-                    </li>
-                </ul>
+                <a href="index_config.php" class="nav-link <?php echo $current_page === 'index_config.php' ? 'active' : ''; ?>">
+                    <i class="bi bi-house"></i>
+                    <span>首页配置</span>
+                    <div class="nav-indicator"></div>
+                </a>
             </li>
             
-            <!-- 用户系统 -->
             <li class="nav-item">
-                <ul class="submenu">
-                    <li>
-                        <a href="users.php" class="submenu-link <?php echo $current_page === 'users.php' ? 'active' : ''; ?>">
-                            <i class="bi bi-person-lines-fill"></i>
-                            <span>用户列表</span>
-                        </a>
-                    </li>
-                    <li>
-                        <a href="orders.php" class="submenu-link <?php echo $current_page === 'orders.php' ? 'active' : ''; ?>">
-                            <i class="bi bi-receipt"></i>
-                            <span>订单列表</span>
-                        </a>
-                    </li>
-                </ul>
+                <a href="zhanli_config.php" class="nav-link <?php echo $current_page === 'zhanli_config.php' ? 'active' : ''; ?>">
+                    <i class="bi bi-search"></i>
+                    <span>战力查询</span>
+                    <div class="nav-indicator"></div>
+                </a>
             </li>
             
-            <!-- 教程管理 -->
             <li class="nav-item">
-                <ul class="submenu">
-                    <li>
-                        <a href="tutorials.php" class="submenu-link <?php echo $current_page === 'tutorials.php' ? 'active' : ''; ?>">
-                            <i class="bi bi-file-text"></i>
-                            <span>图文教程</span>
-                        </a>
-                    </li>
-                    <li>
-                        <a href="video_tutorials.php" class="submenu-link <?php echo $current_page === 'video_tutorials.php' ? 'active' : ''; ?>">
-                            <i class="bi bi-camera-video"></i>
-                            <span>视频教程</span>
-                        </a>
-                    </li>
-                    <li>
-                        <a href="modify_steps.php" class="submenu-link <?php echo $current_page === 'modify_steps.php' ? 'active' : ''; ?>">
-                            <i class="bi bi-list-ol"></i>
-                            <span>修改步骤教程</span>
-                        </a>
-                    </li>
-                    <li>
-                        <a href="faqs.php" class="submenu-link <?php echo $current_page === 'faqs.php' ? 'active' : ''; ?>">
-                            <i class="bi bi-question-circle"></i>
-                            <span>问答教程</span>
-                        </a>
-                    </li>
-                </ul>
+                <a href="my_config.php" class="nav-link <?php echo $current_page === 'my_config.php' ? 'active' : ''; ?>">
+                    <i class="bi bi-person"></i>
+                    <span>个人中心</span>
+                    <div class="nav-indicator"></div>
+                </a>
             </li>
             
-            <!-- 小程序配置 -->
             <li class="nav-item">
-                <ul class="submenu">
-                    <li>
-                        <a href="miniprogram.php" class="submenu-link <?php echo $current_page === 'miniprogram.php' ? 'active' : ''; ?>">
-                            <i class="bi bi-app"></i>
-                            <span>小程序列表</span>
-                        </a>
-                    </li>
-                    <li>
-                        <a href="config.php" class="submenu-link <?php echo $current_page === 'config.php' ? 'active' : ''; ?>">
-                            <i class="bi bi-gear"></i>
-                            <span>系统配置</span>
-                        </a>
-                    </li>
-                </ul>
+                <a href="about_config.php" class="nav-link <?php echo $current_page === 'about_config.php' ? 'active' : ''; ?>">
+                    <i class="bi bi-info-circle"></i>
+                    <span>关于页面</span>
+                    <div class="nav-indicator"></div>
+                </a>
+            </li>
+            
+            <li class="nav-item">
+                <a href="settings_config.php" class="nav-link <?php echo $current_page === 'settings_config.php' ? 'active' : ''; ?>">
+                    <i class="bi bi-sliders"></i>
+                    <span>设置页面</span>
+                    <div class="nav-indicator"></div>
+                </a>
+            </li>
+            
+            <li class="nav-item">
+                <a href="order_config.php" class="nav-link <?php echo $current_page === 'order_config.php' ? 'active' : ''; ?>">
+                    <i class="bi bi-receipt"></i>
+                    <span>订单页面</span>
+                    <div class="nav-indicator"></div>
+                </a>
+            </li>
+            
+            <li class="nav-item">
+                <a href="tongyong_config.php" class="nav-link <?php echo $current_page === 'tongyong_config.php' ? 'active' : ''; ?>">
+                    <i class="bi bi-tools"></i>
+                    <span>通用配置</span>
+                    <div class="nav-indicator"></div>
+                </a>
+            </li>
+            
+            <li class="nav-item">
+                <a href="rename_config.php" class="nav-link <?php echo $current_page === 'rename_config.php' ? 'active' : ''; ?>">
+                    <i class="bi bi-pencil-square"></i>
+                    <span>改名页面</span>
+                    <div class="nav-indicator"></div>
+                </a>
+            </li>
+            
+            <!-- 小程序管理 - 放到最后 -->
+            <li class="nav-item">
+                <a href="miniprogram.php" class="nav-link <?php echo $current_page === 'miniprogram.php' ? 'active' : ''; ?>">
+                    <i class="bi bi-app"></i>
+                    <span>小程序列表</span>
+                    <div class="nav-indicator"></div>
+                </a>
             </li>
         </ul>
         
@@ -449,6 +445,7 @@ $admin_avatar = $_SESSION['admin_avatar'] ?? '';
                              onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
                         <i class="bi bi-person-circle" style="display: none;"></i>
                     <?php else: ?>
+                        <i class="bi bi-person-circle"></i>
                     <?php endif; ?>
                 </div>
                 <div class="user-details">
@@ -463,8 +460,8 @@ $admin_avatar = $_SESSION['admin_avatar'] ?? '';
             </div>
             
             <div class="d-flex flex-column gap-2">
-                <a href="website.php" class="btn btn-outline-light btn-sm <?php echo $current_page === 'website.php' ? 'active' : ''; ?>">
-                    <i class="bi bi-globe me-1"></i>网站信息
+                <a href="config.php" class="btn btn-outline-light btn-sm <?php echo $current_page === 'config.php' ? 'active' : ''; ?>">
+                    <i class="bi bi-gear me-1"></i>系统配置
                 </a>
                 <a href="profile.php" class="btn btn-outline-light btn-sm">
                     <i class="bi bi-person me-1"></i>个人资料
