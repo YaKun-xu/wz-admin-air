@@ -12,10 +12,10 @@ $pdo = new PDO(
     "mysql:host={$config['host']};dbname={$config['database']};charset={$config['charset']}",
     $config['username'],
     $config['password'],
-    $config['options']
+    $config['options'] ?? []
 );
 
-if ($_POST) {
+if ($_POST && isset($_POST['config'])) {
     try {
         $pdo->beginTransaction();
         foreach ($_POST['config'] as $key => $value) {

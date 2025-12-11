@@ -721,34 +721,34 @@ try {
 
     <!-- 主内容 -->
     <div class="main-content">
-        <!-- 英雄区域 -->
-        <section class="hero-section">
-            <div class="hero-content">
+    <!-- 英雄区域 -->
+    <section class="hero-section">
+        <div class="hero-content">
                 <div class="hero-badge">
                     <i class="fas fa-star"></i> 专业后台管理系统
                 </div>
                 <h1 class="hero-title">王者荣耀查战力</h1>
                 <p class="hero-subtitle">高效 · 安全 · 专业</p>
-                <p class="hero-description">
+            <p class="hero-description">
                     提供完整的用户管理、商品管理、订单管理、教程管理等功能
-                    支持数据统计、系统配置、FAQ管理等高级功能
-                </p>
+                支持数据统计、系统配置、FAQ管理等高级功能
+            </p>
                 <div class="btn-group">
-                    <a href="admin/login.php" class="btn btn-primary">
+                <a href="admin/login.php" class="btn btn-primary">
                         <i class="fas fa-sign-in-alt"></i>
-                        进入管理系统
-                    </a>
+                    进入管理系统
+                </a>
                     <a href="#features" class="btn btn-secondary">
                         <i class="fas fa-info-circle"></i>
-                        了解更多
-                    </a>
-                </div>
+                    了解更多
+                </a>
             </div>
-        </section>
+        </div>
+    </section>
 
-        <!-- 功能特色 -->
-        <section id="features" class="features">
-            <div class="container">
+    <!-- 功能特色 -->
+    <section id="features" class="features">
+        <div class="container">
                 <div class="section-header">
                     <h2 class="section-title fade-in">系统功能</h2>
                     <p class="section-subtitle fade-in">强大的后台管理功能，让您轻松管理业务</p>
@@ -811,14 +811,14 @@ try {
                 </div>
             </div>
         </section>
-    </div>
+        </div>
 
     <!-- 页脚 -->
     <footer class="footer">
         <div class="footer-content">
             <h5>
                 <i class="fas fa-trophy"></i> <?php echo htmlspecialchars($site_configs['site_name']); ?>
-            </h5>
+                        </h5>
             <div class="footer-info">
                 <?php if (!empty($site_configs['icp_number'])): ?>
                     <span>
@@ -852,7 +852,7 @@ try {
                         </a>
                     </span>
                 <?php endif; ?>
-            </div>
+                    </div>
             <div class="footer-copyright">
                 <?php echo htmlspecialchars($site_configs['copyright']); ?>
             </div>

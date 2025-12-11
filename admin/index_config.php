@@ -14,11 +14,11 @@ $pdo = new PDO(
     "mysql:host={$config['host']};dbname={$config['database']};charset={$config['charset']}",
     $config['username'],
     $config['password'],
-    $config['options']
+    $config['options'] ?? []
 );
 
 // 处理保存配置
-if ($_POST) {
+if ($_POST && isset($_POST['config'])) {
     try {
         $pdo->beginTransaction();
         

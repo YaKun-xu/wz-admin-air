@@ -11,7 +11,7 @@ if (isset($_SESSION['admin_id'])) {
             "mysql:host={$config['host']};dbname={$config['database']};charset={$config['charset']}",
             $config['username'],
             $config['password'],
-            $config['options']
+            $config['options'] ?? []
         );
         $stmt = $pdo->prepare("SELECT avatar FROM admin_users WHERE id = ?");
         $stmt->execute([$_SESSION['admin_id']]);

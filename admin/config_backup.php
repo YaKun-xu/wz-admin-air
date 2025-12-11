@@ -36,7 +36,7 @@ try {
 }
 
 // 处理保存
-if ($_POST) {
+if ($_POST && isset($_POST['config'])) {
     try {
         foreach ($_POST['config'] as $key => $value) {
             $stmt = $pdo->prepare("INSERT INTO configs (config_key, config_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE config_value = ?");

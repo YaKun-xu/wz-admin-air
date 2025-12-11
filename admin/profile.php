@@ -14,7 +14,7 @@ $pdo = new PDO(
     "mysql:host={$config['host']};dbname={$config['database']};charset={$config['charset']}",
     $config['username'],
     $config['password'],
-    $config['options']
+    $config['options'] ?? []
 );
 
 $success_message = '';

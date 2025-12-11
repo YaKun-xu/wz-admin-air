@@ -10,8 +10,9 @@ if (!isset($_SESSION['admin_logged_in']) || $_SESSION['admin_logged_in'] !== tru
 
 // 数据库连接
 $config = require '../server/db_config.php';
+$port = $config['port'] ?? 3306;
 $pdo = new PDO(
-    "mysql:host={$config['host']};port={$config['port']};dbname={$config['database']};charset={$config['charset']}",
+    "mysql:host={$config['host']};port={$port};dbname={$config['database']};charset={$config['charset']}",
     $config['username'],
     $config['password']
 );
